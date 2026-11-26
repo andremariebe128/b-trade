@@ -114,6 +114,9 @@ jobs:
             throw "Le terminal MetaTrader 5 n'a pas demarre."
           }
 
+      - name: Installer les dependances Python
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+
       - name: Connexion au compte demo
         env:
           BTRADE_MT5_PATH: C:\mt5\terminal64.exe
@@ -143,9 +146,6 @@ jobs:
           if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) {
             throw "Le terminal MetaTrader 5 n'a pas redemarre."
           }
-
-      - name: Installer les dependances Python
-        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
 
       - name: Un passage multi-agents
         env:
