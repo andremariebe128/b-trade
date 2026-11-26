@@ -15,9 +15,14 @@ Variables d'environnement attendues :
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
+import time
 
 import MetaTrader5 as mt5
+
+ATTEMPTS = 3
+INIT_TIMEOUT_MS = 120_000  # defaut MT5 : 60 s, trop court au premier demarrage
 
 REQUIRED = ("BTRADE_MT5_PATH", "BTRADE_MT5_LOGIN", "BTRADE_MT5_PASSWORD", "BTRADE_MT5_SERVER")
 
@@ -33,8 +38,29 @@ def main() -> int:
     password = os.environ["BTRADE_MT5_PASSWORD"]
     server = os.environ["BTRADE_MT5_SERVER"]
 
-    if not mt5.initialize(path=path):
-        print(f"initialize a echoue : {mt5.last_error()}", file=sys.stderr)
+    # Python lance LUI-MEME le terminal, en mode portable (donnees dans le dossier
+    # du terminal) et avec les identifiants : c'est la methode la plus fiable sur un
+    # serveur sans bureau. Un terminal deja lance (reste d'un essai precedent) est
+    # arrete d'abord, car il provoque des « IPC timeout » (-10005).
+    last_error = None
+    for attempt in range(1, ATTEMPTS + 1):
+        subprocess.run(["taskkill", "/F", "/IM", "terminal64.exe"], capture_output=True)
+        time.sleep(3)
+        if mt5.initialize(
+            path=path,
+            login=login,
+            password=password,
+            server=server,
+            timeout=INIT_TIMEOUT_MS,
+            portable=True,
+        ):
+            last_error = None
+            break
+        last_error = mt5.last_error()
+        print(f"initialize a echoue (essai {attempt}/{ATTEMPTS}) : {last_error}", file=sys.stderr)
+        mt5.shutdown()
+        time.sleep(10)
+    if last_error is not None:
         return 1
 
     try:

@@ -134,6 +134,12 @@ class MT5Client:
             kwargs["path"] = path
         if login:
             kwargs.update(login=login, password=password, server=server)
+        # Hote distant (GitHub Actions) : terminal portable + delai de connexion
+        # allonge (defaut MT5 : 60 s, parfois trop court -> « IPC timeout »).
+        if os.environ.get("BTRADE_MT5_PORTABLE", "").strip().lower() in {"1", "true", "yes"}:
+            kwargs["portable"] = True
+        if os.environ.get("BTRADE_MT5_TIMEOUT_MS", "").strip():
+            kwargs["timeout"] = int(os.environ["BTRADE_MT5_TIMEOUT_MS"])
 
         last_error: Any = None
         for attempt in range(1, self.cfg.max_retries + 1):

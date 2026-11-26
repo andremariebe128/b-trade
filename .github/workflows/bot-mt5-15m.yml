@@ -104,16 +104,6 @@ jobs:
           if ($LASTEXITCODE -ge 8) { throw "robocopy a echoue ($LASTEXITCODE)" }
           exit 0  # robocopy renvoie 1 en cas de succes (voir etape precedente)
 
-      - name: Premier demarrage du terminal
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          Start-Process -FilePath "C:\mt5\terminal64.exe" -ArgumentList "/portable"
-          Start-Sleep -Seconds 30
-          if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) {
-            throw "Le terminal MetaTrader 5 n'a pas demarre."
-          }
-
       - name: Installer les dependances Python
         run: python -m pip install --disable-pip-version-check -q -r requirements.txt
 
@@ -152,9 +142,27 @@ jobs:
           # Pas de login ici : le terminal reutilise la session enregistree.
           # Relancer un login desactiverait l'algo trading.
           BTRADE_MT5_PATH: C:\mt5\terminal64.exe
+          BTRADE_MT5_PORTABLE: "1"
+          BTRADE_MT5_TIMEOUT_MS: "120000"
           # Declenchement manuel : simulation par defaut. Le cron envoie de vrais ordres demo.
           BTRADE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
         run: python -u scripts/agent_once.py ${{ matrix.config }}
+
+      # Si un passage echoue, on affiche l'etat du terminal et ses journaux :
+      # c'est ce qui permet de comprendre une erreur de connexion a distance.
+      - name: Diagnostic en cas d'echec
+        if: failure()
+        shell: pwsh
+        run: |
+          Write-Host "== Processus terminal64"
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Format-Table Id, StartTime, Responding | Out-String | Write-Host
+          foreach ($dir in "C:\mt5\logs", "C:\mt5\MQL5\Logs") {
+            Get-ChildItem $dir -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object {
+              Write-Host "== $($_.FullName)"
+              Get-Content $_.FullName -Tail 40
+            }
+          }
+          exit 0
 
       - name: Arreter le terminal
         if: always()
