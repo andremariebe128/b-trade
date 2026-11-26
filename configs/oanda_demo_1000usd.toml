@@ -1,0 +1,83 @@
+# ============================================================
+#  B_Trade - OANDA v20 PRACTICE 1 000 USD (Render / Linux)
+#
+#  Render ne peut pas executer MetaTrader 5 (module Windows only).
+#  On utilise donc l'API REST OANDA v20, qui tourne sur Linux.
+#
+#  Identifiants : ne PAS ecrire le token ici.
+#  Renseigner OANDA_API_TOKEN et OANDA_ACCOUNT_ID dans les
+#  variables d'environnement Render (ou en local).
+#
+#  0,5 % de 1 000 USD = 5 USD de risque par trade.
+#  Stop 25 pips sur EUR_USD -> environ 2 000 unites (0,02 lot).
+# ============================================================
+
+[account]
+currency = "USD"
+initial_balance = 1000.0
+leverage = 20
+spread_pips = 0.8
+slippage_pips = 0.2
+commission_per_lot = 0.0
+margin_call_level = 60.0
+stop_out_level = 0.0
+conversion = { EURUSD = 1.10, GBPUSD = 1.27, USDJPY = 150.0 }
+
+[instrument]
+contract_size = 100000.0
+pip_size = 0.0001
+digits = 5
+min_lot = 0.00001
+lot_step = 0.00001
+max_lot = 100.0
+
+[data]
+provider = "oanda"
+symbol = "EUR_USD"
+timeframe = "M15"
+bars = 5000
+tick_seconds = 0.0
+
+[strategy]
+name = "sma_cross"
+
+[strategy.params]
+fast = 20
+slow = 50
+atr_period = 14
+atr_stop_mult = 1.5
+
+[risk]
+mode = "risk"
+risk_per_trade_pct = 0.5     # 5 USD par trade
+fixed_lot = 0.02
+max_drawdown_pct = 10.0
+default_stop_pips = 25.0
+risk_reward = 2.0
+trailing_stop_pips = 0.0
+trailing_start_pips = 0.0
+max_spread_pips = 2.5
+
+[backtest]
+warmup_bars = 250
+close_at_end = false
+
+[report]
+out_dir = "reports/live_oanda_1000usd"
+save_trades = true
+save_equity = true
+
+[paper]
+max_bars = 0
+status_every = 4
+poll_seconds = 5.0
+
+[oanda]
+account_id = ""
+token = ""
+env = "practice"
+timeout = 15.0
+max_retries = 3
+tag = "btrade"
+dry_run = false
+demo_only = true

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "btrade"
+version = "1.0.0"
+description = "Bot de trading Forex : backtest, paper trading et execution sur compte demo MT5."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "B_Trade" }]
+dependencies = []
+
+[project.optional-dependencies]
+mt5 = ["MetaTrader5>=5.0.45; sys_platform == 'win32'"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+btrade = "btrade.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["btrade*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

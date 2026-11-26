@@ -1,0 +1,158 @@
+# ============================================================
+#  B_Trade - un passage du bot toutes les 15 minutes.
+#
+#  Objectif : faire tourner la strategie sans PC allume et sans
+#  carte bancaire. Chaque passage :
+#    1. demarre un terminal MetaTrader 5 portable,
+#    2. confie la decision aux sous-agents (scripts/agent_once.py) :
+#       Marche, Signal, Risque, Execution, sous un Superviseur ;
+#    3. s'arrete. La position reste protegee par son SL/TP chez le broker.
+#
+#  Le cron GitHub est instable (retards de 5 a 20 min, passages sautes) :
+#  les agents relisent tout l'etat chez le broker a chaque passage, donc un
+#  passage rate ou rejoue ne peut ni dupliquer une position ni oublier un stop.
+#
+#  Prerequis (voir docs/deploiement-h24.md) :
+#    - depot PUBLIC (minutes gratuites),
+#    - secrets : MT5_LOGIN_1000, MT5_PASSWORD_1000,
+#                MT5_LOGIN_10,   MT5_PASSWORD_10,
+#                MT5_SERVER
+#
+#  ATTENTION : ce workflow envoie de vrais ordres sur les comptes
+#  demo. Le garde-fou mt5.demo_only refuse tout compte reel.
+# ============================================================
+
+name: bot-mt5-15m
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation : aucun ordre envoye (recommande pour le premier test)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  passage:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    # Un seul passage a la fois par compte (le contexte `matrix` n'est pas
+    # disponible au niveau du workflow, d'ou ce verrou au niveau du job).
+    # Un passage en attente est remplace par le suivant : pas d'empilement.
+    concurrency:
+      group: bot-mt5-${{ matrix.account }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - account: "1000"
+            config: configs/live_1000usd.toml
+          - account: "10"
+            config: configs/live_10usd.toml
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Le terminal est installe une fois puis mis en cache : les passages
+      # suivants demarrent en quelques secondes au lieu de 2 a 4 minutes.
+      - name: Cache du terminal MetaTrader 5
+        uses: actions/cache@v4
+        with:
+          path: C:\mt5-base
+          key: mt5-exness-${{ runner.os }}-v1
+
+      - name: Installer MetaTrader 5 (si absent du cache)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Test-Path "C:\mt5-base\terminal64.exe")) {
+            $setup = Join-Path $env:RUNNER_TEMP "exness5setup.exe"
+            Invoke-WebRequest -Uri "https://download.mql5.com/cdn/web/exness.technologies.ltd/mt5/exness5setup.exe" -OutFile $setup
+            Start-Process -FilePath $setup -ArgumentList "/auto" -Wait
+            $src = "C:\Program Files\MetaTrader 5 EXNESS"
+            if (-not (Test-Path "$src\terminal64.exe")) {
+              throw "Installation introuvable dans $src"
+            }
+            New-Item -ItemType Directory -Force -Path "C:\mt5-base" | Out-Null
+            robocopy $src "C:\mt5-base" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy a echoue ($LASTEXITCODE)" }
+          }
+
+      - name: Copier le terminal dans un dossier de travail propre
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path "C:\mt5") { Remove-Item "C:\mt5" -Recurse -Force }
+          robocopy "C:\mt5-base" "C:\mt5" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy a echoue ($LASTEXITCODE)" }
+
+      - name: Premier demarrage du terminal
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Start-Process -FilePath "C:\mt5\terminal64.exe" -ArgumentList "/portable"
+          Start-Sleep -Seconds 30
+          if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) {
+            throw "Le terminal MetaTrader 5 n'a pas demarre."
+          }
+
+      - name: Connexion au compte demo
+        env:
+          BTRADE_MT5_PATH: C:\mt5\terminal64.exe
+          BTRADE_MT5_LOGIN: ${{ secrets[format('MT5_LOGIN_{0}', matrix.account)] }}
+          BTRADE_MT5_PASSWORD: ${{ secrets[format('MT5_PASSWORD_{0}', matrix.account)] }}
+          BTRADE_MT5_SERVER: ${{ secrets.MT5_SERVER }}
+        run: python -u scripts/ci_login.py
+
+      - name: Activer l'algo trading et redemarrer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
+
+          $ini = "C:\mt5\config\common.ini"
+          if (-not (Test-Path $ini)) { throw "common.ini introuvable" }
+          # Le fichier est en UTF-16LE avec BOM : ne jamais le lire en UTF-8.
+          $text = [System.IO.File]::ReadAllText($ini, [System.Text.Encoding]::Unicode)
+          $text = [regex]::Replace($text, '(?m)^Enabled=\d+', 'Enabled=1')
+          [System.IO.File]::WriteAllText($ini, $text, [System.Text.Encoding]::Unicode)
+          $check = [System.IO.File]::ReadAllText($ini, [System.Text.Encoding]::Unicode)
+          if ($check -notmatch '(?m)^Enabled=1') { throw "Enabled=1 non ecrit" }
+
+          Start-Process -FilePath "C:\mt5\terminal64.exe" -ArgumentList "/portable"
+          Start-Sleep -Seconds 25
+          if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) {
+            throw "Le terminal MetaTrader 5 n'a pas redemarre."
+          }
+
+      - name: Installer les dependances Python
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+
+      - name: Un passage multi-agents
+        env:
+          # Pas de login ici : le terminal reutilise la session enregistree.
+          # Relancer un login desactiverait l'algo trading.
+          BTRADE_MT5_PATH: C:\mt5\terminal64.exe
+          # Declenchement manuel : simulation par defaut. Le cron envoie de vrais ordres demo.
+          BTRADE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+        run: python -u scripts/agent_once.py ${{ matrix.config }}
+
+      - name: Arreter le terminal
+        if: always()
+        shell: pwsh
+        run: Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force

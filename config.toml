@@ -1,0 +1,94 @@
+# ============================================================
+#  B_Trade - configuration principale
+#  Toutes les valeurs sont optionnelles (defauts dans le code).
+# ============================================================
+
+[account]
+currency = "USD"
+initial_balance = 10000.0
+leverage = 30
+spread_pips = 1.0
+slippage_pips = 0.2
+commission_per_lot = 3.5
+swap_long_per_lot = 0.0      # ex. -2.0 (cout par lot et par nuit)
+swap_short_per_lot = 0.0     # ex.  0.5 (credit par lot et par nuit)
+# Taux utilises pour convertir le PnL des paires croisees vers la devise du compte.
+# Exemple: compte USD, strategie sur EURGBP -> il faut GBPUSD.
+conversion = { EURUSD = 1.10, GBPUSD = 1.27, USDJPY = 150.0 }
+
+[instrument]
+# Surcharges optionnelles (sinon deduites du symbole et du type de paire).
+# contract_size = 100000
+# pip_size = 0.0001
+# digits = 5
+# min_lot = 0.01
+# lot_step = 0.01
+# max_lot = 100.0
+
+[data]
+provider = "synthetic"       # synthetic | csv | mt5
+symbol = "EURUSD"
+timeframe = "H1"             # M1, M5, M15, M30, H1, H4, D1
+csv_path = "data/EURUSD_H1.csv"
+bars = 20000
+seed = 42
+tick_seconds = 0.5           # paper: delai entre deux bougies rejouees
+
+[strategy]
+name = "sma_cross"           # voir: python -m btrade strategies
+
+[strategy.params]
+fast = 20
+slow = 50
+atr_period = 14
+atr_stop_mult = 1.5
+
+[risk]
+mode = "risk"                # risk (%-du-capital) | fixed
+risk_per_trade_pct = 1.0
+fixed_lot = 0.10
+max_drawdown_pct = 25.0      # arret du trading au-dela
+default_stop_pips = 30.0     # utilise si la strategie ne fournit pas de stop
+risk_reward = 2.0            # TP = RR x distance du stop
+trailing_stop_pips = 25.0    # 0 = desactive
+trailing_start_pips = 25.0   # profit minimum avant activation du trailing
+max_spread_pips = 5.0
+
+[backtest]
+warmup_bars = 250
+close_at_end = true
+
+[report]
+out_dir = "reports"
+save_trades = true
+save_equity = true
+
+[paper]
+max_bars = 0                 # 0 = illimite
+status_every = 20
+poll_seconds = 5.0           # MT5 temps reel: frequence de polling
+
+[optimize]
+objective = "sharpe"         # sharpe | sortino | calmar | return_pct | profit_factor
+min_trades = 15
+
+[optimize.grid]
+fast = [10, 20, 30, 40]
+slow = [50, 100, 200]
+
+[mt5]
+# Renseigner pour utiliser provider = "mt5" ou l'execution sur compte demo.
+# Le mot de passe peut aussi venir de la variable d'environnement BTRADE_MT5_PASSWORD.
+login = 0
+password = ""
+server = ""
+path = ""                    # ex. "C:/Program Files/MetaTrader 5/terminal64.exe"
+magic = 20261110
+deviation = 20               # tolerance de prix (points) sur les ordres
+symbol_suffix = ""           # ex. "m" si le broker nomme EURUSDm (auto si vide)
+filling = "auto"             # auto | fok | ioc | return
+# server_utc_offset = 2.0    # decommenter si la detection auto echoue
+poll_seconds = 5.0           # frequence de lecture des bougies en live
+max_retries = 3
+dry_run = true               # securite : aucun ordre tant que false / --live
+demo_only = true             # refuse categoriquement un compte reel

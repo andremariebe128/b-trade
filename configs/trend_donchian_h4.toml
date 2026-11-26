@@ -1,0 +1,41 @@
+# Suivi de tendance par cassure de canal de Donchian, H4.
+# Exemple de configuration (pas une recommandation de trading).
+# Lancer : python -m btrade backtest -c configs/trend_donchian_h4.toml
+
+[account]
+currency = "USD"
+initial_balance = 10000.0
+leverage = 30
+spread_pips = 1.2
+slippage_pips = 0.3
+commission_per_lot = 3.5
+conversion = { EURUSD = 1.10, GBPUSD = 1.27 }
+
+[data]
+provider = "synthetic"
+symbol = "EURUSD"
+timeframe = "H4"
+bars = 12000
+seed = 123
+
+[strategy]
+name = "donchian"
+
+[strategy.params]
+period = 20
+exit_period = 10
+atr_period = 14
+atr_stop_mult = 2.0
+
+[risk]
+mode = "risk"
+risk_per_trade_pct = 0.75
+max_drawdown_pct = 20.0
+default_stop_pips = 40.0
+risk_reward = 2.5
+trailing_stop_pips = 0.0
+max_spread_pips = 4.0
+
+[backtest]
+warmup_bars = 200
+close_at_end = true

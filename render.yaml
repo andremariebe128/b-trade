@@ -1,0 +1,33 @@
+# Blueprint Render : un seul service web gratuit, bot OANDA v20.
+#
+# Deploiement :
+#   1. Pousser ce depot sur GitHub.
+#   2. Render > New > Blueprint > selectionner le depot.
+#   3. Renseigner OANDA_API_TOKEN et OANDA_ACCOUNT_ID (secrets, non versionnes).
+#   4. Creer un ping externe (UptimeRobot / cron-job.org) sur /health toutes
+#      les 5 a 10 minutes pour eviter la mise en veille du plan gratuit.
+#
+# Le plan gratuit fournit 750 h/mois : un seul service 24/7 tient dans le quota.
+
+services:
+  - type: web
+    name: btrade-oanda
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -u scripts/render_app.py
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: BTRADE_CONFIG
+        value: configs/oanda_demo_1000usd.toml
+      - key: OANDA_ENV
+        value: practice
+      - key: OANDA_API_TOKEN
+        sync: false
+      - key: OANDA_ACCOUNT_ID
+        sync: false

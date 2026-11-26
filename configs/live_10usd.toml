@@ -1,0 +1,111 @@
+# ============================================================
+#  B_Trade - LIVE DEMO 10 USD (compte 486164348)
+#  Terminal dedie : MT5-10usd (instance portable)
+#
+#  Ce compte ne sert PAS a juger la strategie : avec 0,01 lot minimum,
+#  1 stop de 15 pips = 1,50 USD = 15 % du capital. Il sert a verifier
+#  l'execution reelle (ordres, SL/TP serveur, reconnexion, slippage).
+# ============================================================
+
+[account]
+currency = "USD"
+initial_balance = 10.0
+leverage = 1000
+spread_pips = 0.8
+slippage_pips = 0.2
+commission_per_lot = 0.0     # compte Standard Exness : spread seul
+margin_call_level = 60.0     # Exness : appel de marge a 60 %
+stop_out_level = 0.0         # Exness : stop out a 0 % (tres permissif)
+conversion = { EURUSD = 1.10, GBPUSD = 1.27, USDJPY = 150.0 }
+
+[data]
+provider = "mt5"
+symbol = "EURUSDm"
+timeframe = "M15"
+bars = 5000
+tick_seconds = 0.0
+
+[strategy]
+name = "sma_cross"
+
+[strategy.params]
+fast = 20
+slow = 50
+atr_period = 14
+atr_stop_mult = 1.5
+
+[risk]
+mode = "fixed"
+fixed_lot = 0.01
+risk_per_trade_pct = 0.5
+max_drawdown_pct = 0.0       # desactive : un kill switch a 40 % couperait tout en 3 pertes
+default_stop_pips = 15.0
+risk_reward = 1.5
+trailing_stop_pips = 0.0
+trailing_start_pips = 0.0
+max_spread_pips = 2.5
+
+[backtest]
+warmup_bars = 250
+close_at_end = false
+
+[report]
+out_dir = "reports/live_10usd"
+save_trades = true
+save_equity = true
+
+[paper]
+max_bars = 0
+status_every = 4
+poll_seconds = 5.0
+
+[mt5]
+login = 0                    # deja connecte dans l'instance portable
+password = ""
+server = ""
+path = "C:\\Users\\andre\\AppData\\Local\\B_Trade\\MT5-10usd\\terminal64.exe"
+magic = 486164348
+deviation = 20
+symbol_suffix = ""
+filling = "auto"
+poll_seconds = 5.0
+max_retries = 3
+dry_run = false
+demo_only = true
+
+# ------------------------------------------------------------
+#  Garde-fous du mode cron (scripts/agent_once.py).
+#  Chaque passage demarre a froid : tout est relu chez le broker.
+#  0 (ou vide) desactive une regle.
+# ------------------------------------------------------------
+[agents]
+# Agent Marche
+stale_candle_bars = 2.5          # derniere bougie close plus vieille que 2,5 bougies => pas d'entree
+trade_hours_utc = [6, 20]        # Londres + New York ; evite la nuit (faux croisements, spread large)
+friday_no_entry_hour_utc = 19.0  # plus d'entree le vendredi apres 19h UTC
+friday_flatten_hour_utc = 20.75  # tout cloturer le vendredi 20h45 UTC (pas de risque de gap)
+min_atr_pips = 2.5               # marche trop calme => croisements sans suite
+max_atr_pips = 0
+
+# Agent Signal
+entry_mode = "fresh"             # entrer seulement sur un NOUVEAU croisement ("trend" = ancien comportement)
+fresh_window_bars = 2            # tolere 1 passage rate (retard du cron GitHub)
+max_entry_drift_stop_fraction = 0.5   # annule l'entree si le prix a fui de > 50 % du stop prevu
+
+# Agent Risque
+max_open_positions = 1
+max_trades_per_day = 3
+max_daily_loss_pct = 0                 # lot min 0,01 = ~15 % de risque : une perte declencherait la limite
+cooldown_minutes = 45            # repos apres une cloture
+cooldown_after_loss_minutes = 120  # repos plus long apres une perte
+max_consecutive_losses = 3       # pause jusqu'au lendemain (UTC)
+loss_tolerance_pct = 0.05        # sortie a break-even (> -0,05 % du solde) = pas une perte
+max_hold_hours = 72
+# Apres un arret sur drawdown, pour reprendre : track_since = "AAAA-MM-JJTHH:MM" (UTC, maintenant)
+track_since = ""
+
+# Agent Execution
+breakeven_at_r = 1.0             # stop a l'entree apres +1R
+ensure_stop_loss = true
+attempts = 3                     # tentatives du passage complet (sans danger : idempotent)
+retry_delay_seconds = 20

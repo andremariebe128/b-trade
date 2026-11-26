@@ -1,0 +1,80 @@
+# ============================================================
+#  B_Trade - compte DEMO MetaTrader 5 (Exness) - capital 10 USD
+#  Objectif : valider la mecanique d'execution, PAS la rentabilite.
+#
+#  Lancer le diagnostic : python -m btrade mt5 doctor -c configs/mt5_demo_10usd.toml
+#  Simuler sans ordre     : python -m btrade mt5 run -c configs/mt5_demo_10usd.toml --dry-run
+#  Envoyer des ordres     : python -m btrade mt5 run -c configs/mt5_demo_10usd.toml --live
+#
+#  ATTENTION : avec 10 USD et un lot minimum de 0.01, un stop de 20 pips
+#  represente deja ~20 % du capital. Ce compte ne sert qu'a verifier les
+#  ordres, les stops et la reconciliation, pas a juger une strategie.
+# ============================================================
+
+[account]
+currency = "USD"
+initial_balance = 10.0
+leverage = 2000              # valeur informative : le broker impose la sienne
+spread_pips = 1.2
+slippage_pips = 0.2
+commission_per_lot = 0.0     # compte Standard Exness : spread seul
+conversion = { EURUSD = 1.10, GBPUSD = 1.27, USDJPY = 150.0 }
+
+[data]
+provider = "mt5"
+symbol = "EURUSDm"           # suffixe Exness ; "EURUSD" est resolu automatiquement
+timeframe = "M15"
+bars = 5000
+tick_seconds = 0.0
+
+[strategy]
+name = "sma_cross"
+
+[strategy.params]
+fast = 20
+slow = 50
+atr_period = 14
+atr_stop_mult = 1.5
+
+[risk]
+mode = "fixed"               # impossible de faire du % de risque sous 0.01 lot
+fixed_lot = 0.01
+risk_per_trade_pct = 0.5     # ignore en mode fixed
+max_drawdown_pct = 40.0      # large : on teste la plomberie, pas la performance
+default_stop_pips = 15.0
+risk_reward = 1.5
+trailing_stop_pips = 0.0
+trailing_start_pips = 0.0
+max_spread_pips = 3.0
+
+[backtest]
+warmup_bars = 250
+close_at_end = false
+
+[report]
+out_dir = "reports"
+save_trades = true
+save_equity = true
+
+[paper]
+max_bars = 0
+status_every = 4
+poll_seconds = 5.0
+
+[mt5]
+# Le terminal est deja connecte au compte demo : login/password inutiles.
+# Pour un demarrage automatique, renseigner login et mettre le mot de passe
+# dans la variable d'environnement BTRADE_MT5_PASSWORD (jamais dans ce fichier).
+login = 0
+password = ""
+server = ""
+path = "C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe"
+magic = 20261110
+deviation = 20
+symbol_suffix = ""
+filling = "auto"
+# server_utc_offset = 2.0    # decommenter si la detection auto echoue
+poll_seconds = 5.0
+max_retries = 3
+dry_run = true               # securite : passer a false (ou --live) pour trader
+demo_only = true             # refuse categoriquement un compte reel
