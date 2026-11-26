@@ -124,12 +124,51 @@ jobs:
 
           $ini = "C:\mt5\config\common.ini"
           if (-not (Test-Path $ini)) { throw "common.ini introuvable" }
-          # Le fichier est en UTF-16LE avec BOM : ne jamais le lire en UTF-8.
-          $text = [System.IO.File]::ReadAllText($ini, [System.Text.Encoding]::Unicode)
-          $text = [regex]::Replace($text, '(?m)^Enabled=\d+', 'Enabled=1')
-          [System.IO.File]::WriteAllText($ini, $text, [System.Text.Encoding]::Unicode)
-          $check = [System.IO.File]::ReadAllText($ini, [System.Text.Encoding]::Unicode)
-          if ($check -notmatch '(?m)^Enabled=1') { throw "Enabled=1 non ecrit" }
+
+          # Detecte l'encodage par le BOM (MT5 ecrit en UTF-16LE avec BOM).
+          $bytes = [System.IO.File]::ReadAllBytes($ini)
+          if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+            $enc = New-Object System.Text.UnicodeEncoding($false, $true)
+          } elseif ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+            $enc = New-Object System.Text.UTF8Encoding($true)
+          } else {
+            $enc = New-Object System.Text.UTF8Encoding($false)
+          }
+          $text = $enc.GetString($bytes).TrimStart([char]0xFEFF)
+          $lines = New-Object System.Collections.Generic.List[string]
+          foreach ($l in ($text -split "\r?\n")) { $lines.Add($l) }
+
+          # Cherche [Experts] ; remplace ou insere Enabled=1 dans cette section.
+          $sec = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i].Trim() -ieq "[Experts]") { $sec = $i; break }
+          }
+          if ($sec -lt 0) {
+            if ($lines.Count -gt 0 -and $lines[$lines.Count - 1].Trim() -ne "") { $lines.Add("") }
+            $lines.Add("[Experts]")
+            $lines.Add("Enabled=1")
+          } else {
+            $found = $false
+            for ($i = $sec + 1; $i -lt $lines.Count; $i++) {
+              if ($lines[$i].Trim().StartsWith("[")) { break }
+              if ($lines[$i] -match '^\s*Enabled\s*=') { $lines[$i] = "Enabled=1"; $found = $true; break }
+            }
+            if (-not $found) { $lines.Insert($sec + 1, "Enabled=1") }
+          }
+          $new = ($lines -join "`r`n")
+          # BOM explicite pour l'UTF-16 / UTF-8 d'origine.
+          $out = $enc.GetPreamble() + $enc.GetBytes($new)
+          [System.IO.File]::WriteAllBytes($ini, $out)
+
+          # Verification : relit et affiche seulement la section [Experts].
+          $check = $enc.GetString([System.IO.File]::ReadAllBytes($ini)).TrimStart([char]0xFEFF)
+          $cl = $check -split "\r?\n"
+          $in = $false; $ok = $false
+          foreach ($l in $cl) {
+            if ($l.Trim().StartsWith("[")) { $in = ($l.Trim() -ieq "[Experts]"); if ($in) { Write-Host $l }; continue }
+            if ($in) { Write-Host $l; if ($l -match '^\s*Enabled\s*=\s*1\s*$') { $ok = $true } }
+          }
+          if (-not $ok) { throw "Enabled=1 non ecrit dans [Experts]" }
 
           Start-Process -FilePath "C:\mt5\terminal64.exe" -ArgumentList "/portable"
           Start-Sleep -Seconds 25
