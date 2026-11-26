@@ -91,6 +91,9 @@ jobs:
             robocopy $src "C:\mt5-base" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { throw "robocopy a echoue ($LASTEXITCODE)" }
           }
+          # robocopy renvoie 1 quand la copie reussit (echec seulement a partir de 8) ;
+          # GitHub propage le dernier code natif : sans ceci l'etape serait en echec.
+          exit 0
 
       - name: Copier le terminal dans un dossier de travail propre
         shell: pwsh
@@ -99,6 +102,7 @@ jobs:
           if (Test-Path "C:\mt5") { Remove-Item "C:\mt5" -Recurse -Force }
           robocopy "C:\mt5-base" "C:\mt5" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
           if ($LASTEXITCODE -ge 8) { throw "robocopy a echoue ($LASTEXITCODE)" }
+          exit 0  # robocopy renvoie 1 en cas de succes (voir etape precedente)
 
       - name: Premier demarrage du terminal
         shell: pwsh
