@@ -103,30 +103,50 @@ class BrokerLedger:
                 select(start, end)
             except Exception:  # facultatif
                 logger.debug("history_select a echoue", exc_info=True)
-        # Le vrai module MT5 refuse parfois certaines fenetres (« Arguments
-        # invalides », -2) : datetimes avec fuseau, ou date_to dans le futur. On
-        # essaie donc plusieurs formes, de la plus precise a la plus simple.
-        naive_start = start.replace(tzinfo=None)
+        # Le vrai module MT5 refuse parfois certaines formes d'arguments
+        # (« Invalid arguments », -2) selon les versions. On essaie donc plusieurs
+        # combinaisons (fenetre, type de date, appel nomme ou positionnel) et on
+        # garde la premiere qui repond. Le journal dit laquelle a fonctionne.
         windows = [
-            (start, end),
-            (naive_start, end.replace(tzinfo=None)),
-            (naive_start, now.replace(tzinfo=None)),
+            ("fenetre complete", start, end),
+            ("jusqu'a maintenant", start, now),
+            ("7 derniers jours", now - timedelta(days=7), now),
         ]
+        styles = [
+            ("datetime", lambda d: d),
+            ("datetime naif", lambda d: d.replace(tzinfo=None)),
+            ("timestamp", lambda d: int(d.timestamp())),
+        ]
+        failures: list[str] = []
         last_error = None
-        for date_from, date_to in windows:
-            try:
-                raw = self.mt5.history_deals_get(date_from=date_from, date_to=date_to)
-            except Exception as exc:
-                last_error = exc
-                continue
-            if raw is not None:
-                return list(raw)
-            error = self.mt5.last_error()
-            code = error[0] if isinstance(error, (tuple, list)) and error else error
-            if code in (0, 1):
-                return []
-            last_error = error
-            logger.warning("history_deals_get %s -> %s : autre fenetre", (date_from, date_to), error)
+        for wname, w_from, w_to in windows:
+            for sname, conv in styles:
+                for call in ("nomme", "positionnel"):
+                    f, t = conv(w_from), conv(w_to)
+                    try:
+                        if call == "nomme":
+                            raw = self.mt5.history_deals_get(date_from=f, date_to=t)
+                        else:
+                            raw = self.mt5.history_deals_get(f, t)
+                    except Exception as exc:
+                        last_error = exc
+                        failures.append(f"{wname}/{sname}/{call}: {exc}")
+                        continue
+                    if raw is None:
+                        error = self.mt5.last_error()
+                        code = error[0] if isinstance(error, (tuple, list)) and error else error
+                        if code in (0, 1):
+                            return []
+                        last_error = error
+                        failures.append(f"{wname}/{sname}/{call}: {error}")
+                        continue
+                    if failures:
+                        logger.warning(
+                            "history_deals_get OK avec %s/%s/%s apres %d echecs",
+                            wname, sname, call, len(failures),
+                        )
+                    return list(raw)
+        logger.error("history_deals_get : toutes les formes ont echoue : %s", " | ".join(failures))
         raise RuntimeError(f"history_deals_get a echoue : {last_error}")
 
     def _is_ours(self, deal) -> bool:
