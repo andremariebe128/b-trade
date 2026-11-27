@@ -115,7 +115,7 @@ jobs:
           BTRADE_MT5_SERVER: ${{ secrets.MT5_SERVER }}
         run: python -u scripts/ci_login.py
 
-      - name: Activer l'algo trading et redemarrer
+      - name: Activer l'algo trading
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -169,20 +169,20 @@ jobs:
             if ($in) { Write-Host $l; if ($l -match '^\s*Enabled\s*=\s*1\s*$') { $ok = $true } }
           }
           if (-not $ok) { throw "Enabled=1 non ecrit dans [Experts]" }
-
-          Start-Process -FilePath "C:\mt5\terminal64.exe" -ArgumentList "/portable"
-          Start-Sleep -Seconds 25
-          if (-not (Get-Process terminal64 -ErrorAction SilentlyContinue)) {
-            throw "Le terminal MetaTrader 5 n'a pas redemarre."
-          }
+          # Le terminal n'est PAS relance ici : c'est Python (etape suivante) qui le lance
+          # lui-meme avec les identifiants. Un terminal demarre a la main provoque
+          # des « IPC timeout » (-10005).
 
       - name: Un passage multi-agents
         env:
-          # Pas de login ici : le terminal reutilise la session enregistree.
-          # Relancer un login desactiverait l'algo trading.
+          # Python lance lui-meme le terminal portable avec les identifiants
+          # (methode qui a fonctionne a l'etape de connexion).
           BTRADE_MT5_PATH: C:\mt5\terminal64.exe
+          BTRADE_MT5_LOGIN: ${{ secrets[format('MT5_LOGIN_{0}', matrix.account)] }}
+          BTRADE_MT5_PASSWORD: ${{ secrets[format('MT5_PASSWORD_{0}', matrix.account)] }}
+          BTRADE_MT5_SERVER: ${{ secrets.MT5_SERVER }}
           BTRADE_MT5_PORTABLE: "1"
-          BTRADE_MT5_TIMEOUT_MS: "120000"
+          BTRADE_MT5_TIMEOUT_MS: "90000"
           # Declenchement manuel : simulation par defaut. Le cron envoie de vrais ordres demo.
           BTRADE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
         run: python -u scripts/agent_once.py ${{ matrix.config }}
