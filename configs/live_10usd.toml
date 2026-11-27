@@ -72,6 +72,7 @@ poll_seconds = 5.0
 max_retries = 3
 dry_run = false
 demo_only = true
+server_utc_offset = 0.0   # Exness : heure serveur = UTC
 
 # ------------------------------------------------------------
 #  Garde-fous du mode cron (scripts/agent_once.py).

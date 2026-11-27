@@ -103,11 +103,31 @@ class BrokerLedger:
                 select(start, end)
             except Exception:  # facultatif
                 logger.debug("history_select a echoue", exc_info=True)
-        try:
-            raw = self.mt5.history_deals_get(date_from=start, date_to=end)
-        except Exception as exc:
-            raise RuntimeError(f"history_deals_get a echoue : {exc}") from exc
-        return self._listify(raw, "history_deals_get")
+        # Le vrai module MT5 refuse parfois certaines fenetres (« Arguments
+        # invalides », -2) : datetimes avec fuseau, ou date_to dans le futur. On
+        # essaie donc plusieurs formes, de la plus precise a la plus simple.
+        naive_start = start.replace(tzinfo=None)
+        windows = [
+            (start, end),
+            (naive_start, end.replace(tzinfo=None)),
+            (naive_start, now.replace(tzinfo=None)),
+        ]
+        last_error = None
+        for date_from, date_to in windows:
+            try:
+                raw = self.mt5.history_deals_get(date_from=date_from, date_to=date_to)
+            except Exception as exc:
+                last_error = exc
+                continue
+            if raw is not None:
+                return list(raw)
+            error = self.mt5.last_error()
+            code = error[0] if isinstance(error, (tuple, list)) and error else error
+            if code in (0, 1):
+                return []
+            last_error = error
+            logger.warning("history_deals_get %s -> %s : autre fenetre", (date_from, date_to), error)
+        raise RuntimeError(f"history_deals_get a echoue : {last_error}")
 
     def _is_ours(self, deal) -> bool:
         magic = getattr(deal, "magic", None)
